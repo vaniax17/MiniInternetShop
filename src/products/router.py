@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Request, HTTPException
 
 from src.products.crud import add_product_to_shop, get_product_by_uuid, get_products_uuids_by_seller_name, \
-    get_products_all_data_by_seller_name
+    get_products_all_data_by_seller_name, get_all_products_uuids, get_all_products_data
 from src.products.enum import ProductsCategories
 from src.products.schemas import ProductAdd, ProductGetByUUID, ProductsUUIDGetBySellerName, \
     ProductsGetAllDataBySellerName
@@ -51,5 +51,19 @@ async def get_products_all_data_by_seller_name_endpoint(seller: str):
     try:
         owner_data = ProductsGetAllDataBySellerName(name=seller)
         return await get_products_all_data_by_seller_name(owner_data)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@router.get("/products/uuids/all")
+async def get_all_products_uuids_endpoint():
+    try:
+        return await get_all_products_uuids()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@router.get("/products/with_data/all")
+async def get_all_products_with_data_endpoint():
+    try:
+        return await get_all_products_data()
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

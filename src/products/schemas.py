@@ -27,3 +27,9 @@ class ProductsUUIDGetBySellerName(BaseModel):
 
 class ProductsGetAllDataBySellerName(ProductsUUIDGetBySellerName):
     pass
+
+class OutGetAllProductsUUIDs(BaseModel):
+    products_uuids: list[UUID]
+
+class OutGetAllProductsData(BaseModel):
+    products: list[ProductOutGet]

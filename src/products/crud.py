@@ -1,12 +1,13 @@
 from fastapi import Request, HTTPException
 
-from src.cache.products.cache_service import cache_product_set, cache_product_get, cache_seller_set, cache_seller_get
+from src.cache.products.cache_service import cache_product_set, cache_product_get, cache_seller_set, cache_seller_get, \
+    cache_all_products_get, cache_all_products_set
 from src.core.jwt import decode_jwt_token
 from src.db.database import get_session
 from src.orders.utils import gen_uuid
 from src.products.models import Product
 from src.products.schemas import ProductAdd, ProductOutAdd, ProductGetByUUID, ProductOutGet, \
-    ProductsUUIDGetBySellerName, ProductsGetAllDataBySellerName
+    ProductsUUIDGetBySellerName, ProductsGetAllDataBySellerName, OutGetAllProductsUUIDs, OutGetAllProductsData
 from src.user.enum import UserRoles
 from src.user.models import User
 
@@ -156,3 +157,52 @@ async def get_products_all_data_by_seller_name(seller: ProductsGetAllDataBySelle
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+async def get_all_products_uuids():
+    try:
+        cached = await cache_all_products_get("all_products_uuids")
+        if cached is not None:
+            return cached["all_products_uuids"]
+
+        async with get_session() as session:
+            stmt = await session.execute(select(Product.uuid))
+            result = stmt.scalars().all()
+            if result is None:
+                raise HTTPException(status_code=404, detail="Products not found")
+
+            all_products_uuids = []
+            for uuid in result:
+                all_products_uuids.append(str(uuid))
+
+            cache_data = {"all_products_uuids": [f"products_uuids {all_products_uuids}"]}
+
+            await cache_all_products_set("all_products_uuids", cache_data)
+
+            return OutGetAllProductsUUIDs(products_uuids=all_products_uuids)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+async def get_all_products_data():
+    try:
+        cached = await cache_all_products_get("all_products_data")
+        if cached is not None:
+            return cached["all_products_data"]
+
+        all_products_uuids = await get_all_products_uuids()
+
+        all_products_data = []
+        for uuid in all_products_uuids.products_uuids:
+            product = await get_product_by_uuid(ProductGetByUUID(uuid=uuid))
+            all_products_data.append(product)
+
+        cache_data = {
+            "all_products_data": [
+                {**product.dict(), "uuid": str(product.uuid), "category": product.category.value}
+                for product in all_products_data
+            ]
+        }
+
+        await cache_all_products_set("all_products_data", cache_data)
+
+        return OutGetAllProductsData(products=all_products_data)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
