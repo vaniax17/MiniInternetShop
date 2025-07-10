@@ -21,14 +21,20 @@ async def add_to_cart(cart: ShoppingCartAdd, request: Request):
             if username is None:
                 raise Exception("Invalid token")
 
-            product_uuid = ProductGetByUUID(uuid=cart.product_uuid)
+            product_data_by_uuid = ProductGetByUUID(uuid=cart.product_uuid)
             product_uuid_str = str(cart.product_uuid)
-            product_data = await get_product_by_uuid(product_uuid)
+            product_data = await get_product_by_uuid(product_data_by_uuid)
 
-            stmt = await session.execute(select(ShoppingCart).where(ShoppingCart.owner_username == username))
+            stmt = await session.execute(
+                select(ShoppingCart)
+                .where(
+                    ShoppingCart.owner_username == username,
+                    ShoppingCart.product == cart.product_uuid,
+                )
+            )
             result = stmt.scalar_one_or_none()
 
-            if not result:
+            if not result :
                 cart_db = ShoppingCart(
                     owner_username=username,
                     product=cart.product_uuid,
@@ -40,19 +46,31 @@ async def add_to_cart(cart: ShoppingCartAdd, request: Request):
                 await clear_shopping_cart_cache_only_for_one(username)
                 return {"success": True}
 
-            new_quantity = cart.quantity + result.quantity
+            stmt_for_quantity = await session.execute(
+                select(ShoppingCart)
+                .where(ShoppingCart.product == cart.product_uuid)
+            )
+            result_for_quantity = stmt_for_quantity.scalar_one_or_none()
+
+            new_quantity = cart.quantity + result_for_quantity.quantity
             await session.execute(
                 update(ShoppingCart)
                 .where(ShoppingCart.product == product_uuid_str)
                 .values(quantity=new_quantity)
             )
-            stmt = await session.execute(select(ShoppingCart).where(ShoppingCart.owner_username == username))
-            result = stmt.scalars().all()
+
 
             shopping_cart_data = []
 
             total_price = 0
-            for product in result:
+            stmt_for_items = await session.execute(
+                select(ShoppingCart)
+                .where(ShoppingCart.owner_username == username)
+            )
+
+            result_for_items = stmt_for_items.scalars().all()
+
+            for product in result_for_items:
                 if product.quantity == 1:
                     price = await get_price_by_uuid(GetPriceByUUID(uuid=product.product))
                     total_price += price
@@ -60,7 +78,6 @@ async def add_to_cart(cart: ShoppingCartAdd, request: Request):
                     price = await get_price_by_uuid(GetPriceByUUID(uuid=product.product))
                     total_price += price * product.quantity
 
-                await clear_shopping_cart_cache_only_for_one(username)
 
                 shopping_cart_data.append({
                     "product": str(product.product),
@@ -69,6 +86,7 @@ async def add_to_cart(cart: ShoppingCartAdd, request: Request):
 
             cache_data = {"shopping_cart": shopping_cart_data, "total_price": total_price}
 
+            await clear_shopping_cart_cache_only_for_one(username)
             await cache_shopping_cart_set(username, cache_data)
 
             return ShoppingCartOutAdd(
@@ -193,5 +211,22 @@ async def remove_one_quantity_from_cart(product_uuid: RemoveProductFromCart, req
                         return {"success": True}
             return {"success": False}
 
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+async def remove_product_from_cart(product_uuid: RemoveProductFromCart, request: Request):
+    try:
+        async with get_session() as session:
+            username = await decode_jwt_token(request)
+            stmt = await session.execute(select(ShoppingCart).where(ShoppingCart.owner_username == username))
+            result = stmt.scalars().all()
+
+            if result is None:
+                raise Exception("Shopping cart not found")
+
+            product_to_delete = ShoppingCart(product=product_uuid.uuid)
+            session.delete(product_to_delete)
+            await clear_shopping_cart_cache_only_for_one(username)
+            return {"success": True}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

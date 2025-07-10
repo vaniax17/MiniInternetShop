@@ -37,3 +37,11 @@ async def remove_one_quantity_endpoint(uuid: UUID, request: Request):
         return await remove_one_quantity_from_cart(cart_data, request)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+@router.delete("/remove/{uuid}")
+async def remove_product_endpoint(uuid: UUID, request: Request):
+    try:
+        cart_data = RemoveProductFromCart(uuid=uuid)
+        return await remove_one_quantity_from_cart(cart_data, request)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
