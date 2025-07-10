@@ -1,13 +1,21 @@
+from contextlib import asynccontextmanager
+
+import uvicorn
 from fastapi import FastAPI
 
-app = FastAPI()
+from src.cache.redis import init_redis
+from src.db.init import init_db
+from src.user.router import router as user_router
 
 
-@app.get("/")
-async def root():
-    return {"message": "Hello World"}
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await init_db()
+    await init_redis()
+    yield
+app = FastAPI(lifespan=lifespan)
 
+app.include_router(user_router)
 
-@app.get("/hello/{name}")
-async def say_hello(name: str):
-    return {"message": f"Hello {name}"}
+if __name__ == "__main__":
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
