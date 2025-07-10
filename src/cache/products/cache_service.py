@@ -17,3 +17,17 @@ async def cache_product_get(key: str):
         else:
             return True
     return None
+
+async def cache_seller_set(key: str, value: dict, expire: int = 60*5):
+    redis = await get_redis()
+    await redis.set(f"seller: {key}", json.dumps(value), ex=expire)
+
+async def cache_seller_get(key: str):
+    redis = await get_redis()
+    if await cache_exists("seller", key):
+        value = await redis.get(f"seller: {key}")
+        if value:
+            return json.loads(value)
+        else:
+            return True
+    return None

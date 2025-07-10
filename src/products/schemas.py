@@ -24,3 +24,6 @@ class ProductOutGet(ProductGetByUUID, ProductOutAdd):
 
 class ProductsUUIDGetBySellerName(BaseModel):
     name: str
+
+class ProductsGetAllDataBySellerName(ProductsUUIDGetBySellerName):
+    pass
