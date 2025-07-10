@@ -1,13 +1,15 @@
 from fastapi import Request, HTTPException
 
 from src.cache.products.cache_service import cache_product_set, cache_product_get, cache_seller_set, cache_seller_get, \
-    cache_all_products_get, cache_all_products_set
+    cache_all_products_get, cache_all_products_set, clear_all_products_cache, clear_only_one_seller_cache, \
+    cache_price_by_uuid_set, cache_price_by_uuid_get
 from src.core.jwt import decode_jwt_token
 from src.db.database import get_session
 from src.orders.utils import gen_uuid
 from src.products.models import Product
 from src.products.schemas import ProductAdd, ProductOutAdd, ProductGetByUUID, ProductOutGet, \
-    ProductsUUIDGetBySellerName, ProductsGetAllDataBySellerName, OutGetAllProductsUUIDs, OutGetAllProductsData
+    ProductsUUIDGetBySellerName, ProductsGetAllDataBySellerName, OutGetAllProductsUUIDs, OutGetAllProductsData, \
+    ProductRemove, GetPriceByUUID
 from src.user.enum import UserRoles
 from src.user.models import User
 
@@ -204,5 +206,57 @@ async def get_all_products_data():
         await cache_all_products_set("all_products_data", cache_data)
 
         return OutGetAllProductsData(products=all_products_data)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+async def remove_product_from_shop(product: ProductRemove, request: Request):
+    try:
+        async with get_session() as session:
+            owner = await decode_jwt_token(request)
+            if owner is None:
+                raise HTTPException(status_code=401, detail="Invalid token")
+
+            stmt = await session.execute(select(Product).where(Product.uuid == product.uuid))
+            result = stmt.scalars().first()
+
+            if result is None:
+                raise HTTPException(status_code=404, detail="Product not found")
+
+            if result.owner != owner:
+                raise HTTPException(status_code=403, detail="You don't have permission to remove this product")
+
+            await session.execute(
+                update(User)
+                .where(User.username == owner)
+                .values(products_uuids=func.array_remove(User.products_uuids, str(product.uuid)))
+            )
+
+            await session.delete(result)
+
+            await clear_all_products_cache()
+            await clear_only_one_seller_cache(owner)
+
+            return {"success": True}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+async def get_price_by_uuid(uuid: GetPriceByUUID):
+    try:
+        cached = await cache_price_by_uuid_get(str(uuid.uuid))
+        if cached is not None:
+            return cached["price_by_uuid"]
+
+        async with get_session() as session:
+            stmt = await session.execute(select(Product).where(Product.uuid == uuid.uuid))
+            result = stmt.scalars().first()
+
+            if result is None:
+                raise HTTPException(status_code=404, detail="Product not found")
+
+            cache_data = {"price_by_uuid": result.price}
+
+            await cache_price_by_uuid_set(str(uuid.uuid), cache_data)
+
+            return result.price
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

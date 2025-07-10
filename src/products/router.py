@@ -3,10 +3,10 @@ from uuid import UUID
 from fastapi import APIRouter, Request, HTTPException
 
 from src.products.crud import add_product_to_shop, get_product_by_uuid, get_products_uuids_by_seller_name, \
-    get_products_all_data_by_seller_name, get_all_products_uuids, get_all_products_data
+    get_products_all_data_by_seller_name, get_all_products_uuids, get_all_products_data, remove_product_from_shop
 from src.products.enum import ProductsCategories
 from src.products.schemas import ProductAdd, ProductGetByUUID, ProductsUUIDGetBySellerName, \
-    ProductsGetAllDataBySellerName
+    ProductsGetAllDataBySellerName, ProductRemove
 
 router = APIRouter()
 
@@ -65,5 +65,13 @@ async def get_all_products_uuids_endpoint():
 async def get_all_products_with_data_endpoint():
     try:
         return await get_all_products_data()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@router.delete("/product/delete/{uuid}")
+async def delete_product_endpoint(uuid: UUID, request: Request):
+    try:
+        product_data = ProductRemove(uuid=uuid)
+        return await remove_product_from_shop(product_data, request)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

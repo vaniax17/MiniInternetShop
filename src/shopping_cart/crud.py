@@ -1,0 +1,124 @@
+from src.cache.shopping_cart.cache_service import cache_shopping_cart_get, cache_shopping_cart_set, \
+    clear_shopping_cart_cache_only_for_one
+from src.core.jwt import decode_jwt_token
+from src.db.database import get_session
+from src.products.crud import get_product_by_uuid, get_price_by_uuid
+from src.products.schemas import ProductGetByUUID, GetPriceByUUID
+from src.shopping_cart.models import ShoppingCart
+from src.shopping_cart.schemas import ShoppingCartAdd, ShoppingCartOutAdd
+
+from fastapi import Request, HTTPException
+
+from sqlalchemy import select, update
+
+
+async def add_to_cart(cart: ShoppingCartAdd, request: Request):
+    try:
+        async with get_session() as session:
+            username = await decode_jwt_token(request)
+            if username is None:
+                raise Exception("Invalid token")
+
+            product_uuid = ProductGetByUUID(uuid=cart.product_uuid)
+            product_uuid_str = str(cart.product_uuid)
+            product_data = await get_product_by_uuid(product_uuid)
+
+            stmt = await session.execute(select(ShoppingCart).where(ShoppingCart.owner_username == username))
+            result = stmt.scalar_one_or_none()
+
+            if not result:
+                cart_db = ShoppingCart(
+                    owner_username=username,
+                    product=cart.product_uuid,
+                    quantity=cart.quantity,
+                )
+
+                session.add(cart_db)
+
+                await clear_shopping_cart_cache_only_for_one(username)
+                return {"success": True}
+
+            new_quantity = cart.quantity + result.quantity
+            await session.execute(
+                update(ShoppingCart)
+                .where(ShoppingCart.product == product_uuid_str)
+                .values(quantity=new_quantity)
+            )
+            stmt = await session.execute(select(ShoppingCart).where(ShoppingCart.owner_username == username))
+            result = stmt.scalars().all()
+
+            shopping_cart_data = []
+
+            total_price = 0
+            for product in result:
+                if product.quantity == 1:
+                    price = await get_price_by_uuid(GetPriceByUUID(uuid=product.product))
+                    total_price += price
+                elif product.quantity > 1:
+                    price = await get_price_by_uuid(GetPriceByUUID(uuid=product.product))
+                    total_price += price * product.quantity
+
+                await clear_shopping_cart_cache_only_for_one(username)
+
+                shopping_cart_data.append({
+                    "product": str(product.product),
+                    "quantity": product.quantity,
+                })
+
+            cache_data = {"shopping_cart": shopping_cart_data, "total_price": total_price}
+
+            await cache_shopping_cart_set(username, cache_data)
+
+            return ShoppingCartOutAdd(
+                product_uuid=product_data.uuid,
+                product_title=product_data.title,
+                product_description=product_data.description,
+                product_price=product_data.price,
+                product_category=product_data.category,
+                product_owner=product_data.owner,
+                quantity=cart.quantity,
+                total_price=total_price,
+            )
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+async def get_shopping_cart(request: Request):
+    try:
+        username = await decode_jwt_token(request)
+        if username is None:
+            raise Exception("Invalid token")
+
+        cached = await cache_shopping_cart_get(username)
+        if cached is not None:
+            return [cached["shopping_cart"], cached["total_price"]]
+
+        async with get_session() as session:
+            stmt = await session.execute(select(ShoppingCart).where(ShoppingCart.owner_username == username))
+            result = stmt.scalars().all()
+
+            if result is None:
+                raise HTTPException(status_code=404, detail="Shopping cart not found")
+
+            shopping_cart_data = []
+
+            total_price = 0
+            for product in result:
+                if product.quantity == 1:
+                    price = await get_price_by_uuid(GetPriceByUUID(uuid=product.product))
+                    total_price += price
+                elif product.quantity > 1:
+                    total_price += await get_price_by_uuid(GetPriceByUUID(uuid=product.product)) * product.quantity
+
+                    shopping_cart_data.append({
+                        "product": str(product.product),
+                        "quantity": product.quantity,
+                    })
+
+            cache_data = {"shopping_cart": shopping_cart_data, "total_price": total_price}
+
+            await cache_shopping_cart_set(username, cache_data)
+
+            return shopping_cart_data
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))

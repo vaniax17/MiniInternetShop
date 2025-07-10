@@ -17,4 +17,4 @@ class Product(Base):
     category: Mapped[ProductsCategories] = mapped_column(nullable=False, default=ProductsCategories.OTHER)
     price: Mapped[float] = mapped_column(nullable=False)
     owner: Mapped[str] = mapped_column(ForeignKey("users.username"), nullable=False)
-    uuid: Mapped[UUID] = mapped_column(nullable=False, default=gen_uuid())
+    uuid: Mapped[UUID] = mapped_column(nullable=False, default=gen_uuid(), unique=True)

@@ -1,6 +1,7 @@
+from typing import Dict
 from uuid import UUID
 
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import ForeignKey, String, JSON
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import mapped_column, Mapped
 
@@ -12,4 +13,5 @@ class ShoppingCart(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     owner_username: Mapped[str] = mapped_column(ForeignKey("users.username"), nullable=False)
-    products: Mapped[list[UUID]] = mapped_column(ARRAY(String), nullable=False)
+    product: Mapped[UUID] = mapped_column(ForeignKey("products.uuid"), nullable=False)
+    quantity: Mapped[int] = mapped_column(nullable=False)

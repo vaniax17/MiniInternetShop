@@ -33,3 +33,9 @@ class OutGetAllProductsUUIDs(BaseModel):
 
 class OutGetAllProductsData(BaseModel):
     products: list[ProductOutGet]
+
+class ProductRemove(BaseModel):
+    uuid: UUID
+
+class GetPriceByUUID(BaseModel):
+    uuid: UUID
