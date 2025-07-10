@@ -38,7 +38,7 @@ async def get_product_endpoint(uuid: UUID):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@router.get("/products/by/{seller}")
+@router.get("/products/uuids/by/{seller}")
 async def get_products_uuids_by_seller_name_endpoint(seller: str):
     try:
         owner_data = ProductsUUIDGetBySellerName(name=seller)
