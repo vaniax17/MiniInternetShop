@@ -1,0 +1,45 @@
+from uuid import UUID
+
+from fastapi import APIRouter, Request, HTTPException
+
+from src.products.crud import add_product_to_shop, get_product_by_uuid, get_products_uuids_by_seller_name
+from src.products.enum import ProductsCategories
+from src.products.schemas import ProductAdd, ProductGetByUUID, ProductsUUIDGetBySellerName
+
+router = APIRouter()
+
+
+@router.post("/add_product")
+async def add_product_endpoint(
+        tittle: str,
+        description: str,
+        price: float,
+        category: ProductsCategories,
+        request: Request,
+):
+    try:
+        product_data = ProductAdd(
+            title=tittle,
+            description=description,
+            price=price,
+            category=category,
+        )
+        return await add_product_to_shop(product_data, request)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@router.get("/product/{uuid}")
+async def get_product_endpoint(uuid: UUID):
+    try:
+        product_data = ProductGetByUUID(uuid=uuid)
+        return await get_product_by_uuid(product_data)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@router.get("/products/by/{seller}")
+async def get_products_uuids_by_seller_name_endpoint(seller: str):
+    try:
+        owner_data = ProductsUUIDGetBySellerName(name=seller)
+        return await get_products_uuids_by_seller_name(owner_data)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))

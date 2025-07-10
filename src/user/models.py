@@ -17,3 +17,4 @@ class User(Base):
     email: Mapped[str] = mapped_column(unique=True, nullable=False)
     role: Mapped[UserRoles] = mapped_column(default=UserRoles.USER)
     orders_uuids: Mapped[list[UUID]] = mapped_column(ARRAY(String), default=[])
+    products_uuids: Mapped[UUID] = mapped_column(ARRAY(String), nullable=True)

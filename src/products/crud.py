@@ -1,0 +1,132 @@
+from fastapi import Request, HTTPException
+
+from src.cache.products.cache_service import cache_product_set, cache_product_get
+from src.core.jwt import decode_jwt_token
+from src.db.database import get_session
+from src.orders.utils import gen_uuid
+from src.products.models import Product
+from src.products.schemas import ProductAdd, ProductOutAdd, ProductGetByUUID, ProductOutGet, \
+    ProductsUUIDGetBySellerName
+from src.user.enum import UserRoles
+from src.user.models import User
+
+from sqlalchemy import select, update, func
+
+
+async def add_product_to_shop(product: ProductAdd, request: Request):
+    try:
+       async with get_session() as session:
+        owner = await decode_jwt_token(request)
+        if owner is None:
+            raise HTTPException(status_code=401, detail="Invalid token")
+
+        stmt = await session.execute(select(User).where(User.username == owner))
+        result = stmt.scalars().first()
+
+        if result.role != UserRoles.ADMIN and result.role != UserRoles.SELLER:
+            raise HTTPException(status_code=403, detail="You don't have permission to add products")
+
+        uuid_for_product = gen_uuid()
+        uuid_for_product_str = str(uuid_for_product)
+
+        product_db = Product(
+            name=product.title,
+            description=product.description,
+            price=product.price,
+            category=product.category,
+            owner=result.username,
+            uuid=uuid_for_product,
+        )
+
+        session.add(product_db)
+        cache_data = {
+            "tittle": product.title,
+            "description": product.description,
+            "price": product.price,
+            "category": product.category.value,
+            "owner": result.username,
+        }
+
+        await session.execute(
+            update(User)
+            .where(User.username == owner)
+            .values(products_uuids=func.array_append(User.products_uuids, uuid_for_product_str))
+        )
+
+
+        await cache_product_set(uuid_for_product_str, cache_data)
+        return ProductOutAdd(
+            title=product.title,
+            description=product.description,
+            price=product.price,
+            category=product.category,
+            owner=result.username,
+        )
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+async def get_product_by_uuid(product: ProductGetByUUID):
+    try:
+        cached = await cache_product_get(str(product.uuid))
+        if cached is not None:
+            return ProductOutGet(
+                title=cached["tittle"],
+                description=cached["description"],
+                price=cached["price"],
+                category=cached["category"],
+                owner=cached["owner"],
+                uuid=product.uuid,
+            )
+
+        async with get_session() as session:
+            stmt = await session.execute(select(Product).where(Product.uuid == product.uuid))
+            result = stmt.scalars().first()
+            if result is None:
+                raise HTTPException(status_code=404, detail="Product not found")
+
+            cache_data = {
+                "tittle": result.name,
+                "description": result.description,
+                "price": result.price,
+                "category": result.category.value,
+                "owner": result.owner,
+            }
+
+            await cache_product_set(str(product.uuid), cache_data)
+
+            return ProductOutGet(
+                title=result.name,
+                description=result.description,
+                price=result.price,
+                category=result.category,
+                owner=result.owner,
+                uuid=product.uuid,
+            )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+async def get_products_uuids_by_seller_name(seller: ProductsUUIDGetBySellerName):
+    try:
+        cached = await cache_product_get(seller.name)
+        if cached is not None:
+            return cached["products_uuids"]
+
+        async with get_session() as session:
+            stmt = await session.execute(select(User).where(User.username == seller.name))
+            result = stmt.scalars().first()
+            if result is None:
+                raise HTTPException(status_code=404, detail="User not found")
+
+            all_products = []
+            for uuid in result.products_uuids:
+                all_products.append(uuid)
+
+            cache_data = {"products_uuids": all_products}
+
+            await cache_product_set(seller.name, cache_data)
+
+            return all_products
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+

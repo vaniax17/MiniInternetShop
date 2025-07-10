@@ -1,6 +1,6 @@
 from fastapi import HTTPException, Response, Request
 
-from src.cache.cache_service import cache_user_set, cache_user_get, cache_exists
+from src.cache.user.cache_service import cache_user_set, cache_user_get
 from src.core.jwt import create_jwt_token, decode_jwt_token, decode_jwt_token_for_another_requests
 from src.core.security import hash_password, verify_password
 from src.db.database import get_session
