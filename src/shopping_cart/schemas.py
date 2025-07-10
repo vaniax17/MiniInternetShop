@@ -15,3 +15,6 @@ class ShoppingCartOutAdd(BaseModel):
     product_owner: str
     quantity: int
     total_price: float
+
+class RemoveProductFromCart(BaseModel):
+    uuid: UUID

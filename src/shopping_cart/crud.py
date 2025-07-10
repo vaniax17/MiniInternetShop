@@ -1,3 +1,5 @@
+from sqlalchemy.testing.suite.test_reflection import users
+
 from src.cache.shopping_cart.cache_service import cache_shopping_cart_get, cache_shopping_cart_set, \
     clear_shopping_cart_cache_only_for_one, cache_shopping_cart_with_all_data_set, cache_shopping_cart_with_all_data_get
 from src.core.jwt import decode_jwt_token
@@ -5,7 +7,7 @@ from src.db.database import get_session
 from src.products.crud import get_product_by_uuid, get_price_by_uuid
 from src.products.schemas import ProductGetByUUID, GetPriceByUUID
 from src.shopping_cart.models import ShoppingCart
-from src.shopping_cart.schemas import ShoppingCartAdd, ShoppingCartOutAdd
+from src.shopping_cart.schemas import ShoppingCartAdd, ShoppingCartOutAdd, RemoveProductFromCart
 
 from fastapi import Request, HTTPException
 
@@ -160,5 +162,36 @@ async def get_shopping_cart_with_all_data(request: Request):
             await cache_shopping_cart_with_all_data_set(username, cache_data)
 
             return all_data_of_cart
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+async def remove_one_quantity_from_cart(product_uuid: RemoveProductFromCart, request: Request):
+    try:
+        async with get_session() as session:
+            username = await decode_jwt_token(request)
+            stmt = await session.execute(select(ShoppingCart).where(ShoppingCart.owner_username == username))
+            result = stmt.scalars().all()
+
+            if result is None:
+                raise HTTPException(status_code=404, detail="Shopping cart not found")
+
+            for product in result:
+                if product.product == product_uuid.uuid:
+                    new_quantity = product.quantity - 1
+                    if new_quantity == 0:
+                        product_to_delete = ShoppingCart(product=product_uuid.uuid)
+                        session.delete(product_to_delete)
+                        await clear_shopping_cart_cache_only_for_one(username)
+                        return {"success": True}
+                    else:
+                        await session.execute(
+                            update(ShoppingCart)
+                            .where(ShoppingCart.product == product_uuid.uuid)
+                            .values(quantity=new_quantity)
+                        )
+                        await clear_shopping_cart_cache_only_for_one(username)
+                        return {"success": True}
+            return {"success": False}
+
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
