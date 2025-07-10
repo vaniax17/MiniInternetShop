@@ -36,14 +36,13 @@ async def create_user(user: UserCreate, response: Response):
 
 async def login_user(user: UserLogin, response: Response):
     try:
-        if await cache_exists(user.username):
-            cached = await cache_user_get(user.username)
-            if cached is not None:
-                hashed_password = cached["hashed_password"]
-                if await verify_password(user.password, hashed_password):
-                    create_jwt_token(response, user.username)
-                    return {"message": "Login successful"}
-                raise HTTPException(status_code=401, detail="Invalid credentials")
+        cached = await cache_user_get(user.username)
+        if cached is not None:
+            hashed_password = cached["hashed_password"]
+            if await verify_password(user.password, hashed_password):
+                create_jwt_token(response, user.username)
+                return {"message": "Login successful"}
+            raise HTTPException(status_code=401, detail="Invalid credentials")
 
         async with get_session() as session:
             stmt = await session.execute(select(User).where(User.username == user.username))
