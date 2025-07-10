@@ -1,5 +1,5 @@
 from src.cache.shopping_cart.cache_service import cache_shopping_cart_get, cache_shopping_cart_set, \
-    clear_shopping_cart_cache_only_for_one
+    clear_shopping_cart_cache_only_for_one, cache_shopping_cart_with_all_data_set, cache_shopping_cart_with_all_data_get
 from src.core.jwt import decode_jwt_token
 from src.db.database import get_session
 from src.products.crud import get_product_by_uuid, get_price_by_uuid
@@ -71,7 +71,7 @@ async def add_to_cart(cart: ShoppingCartAdd, request: Request):
 
             return ShoppingCartOutAdd(
                 product_uuid=product_data.uuid,
-                product_title=product_data.title,
+                product_tittle=product_data.tittle,
                 product_description=product_data.description,
                 product_price=product_data.price,
                 product_category=product_data.category,
@@ -120,5 +120,45 @@ async def get_shopping_cart(request: Request):
             await cache_shopping_cart_set(username, cache_data)
 
             return shopping_cart_data
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+async def get_shopping_cart_with_all_data(request: Request):
+    try:
+        username = await decode_jwt_token(request)
+        if username is None:
+            raise Exception("Invalid token")
+
+        cached = await cache_shopping_cart_with_all_data_get(username)
+        if cached is not None:
+            return cached["shopping_cart_with_all_data"]
+
+        async with get_session() as session:
+            stmt = await session.execute(select(ShoppingCart).where(ShoppingCart.owner_username == username))
+            result = stmt.scalars().all()
+
+            all_data_of_cart = []
+
+            all_data_of_cart_for_cache = []
+
+            for product in result:
+                product_data = ProductGetByUUID(uuid=product.product)
+                data = await get_product_by_uuid(product_data)
+                all_data_of_cart.append(data)
+                all_data_of_cart_for_cache.append({
+                    "uuid": str(data.uuid),
+                    "tittle": data.tittle,
+                    "description": data.description,
+                    "category": data.category.value,
+                    "price": data.price,
+                    "quantity": product.quantity,
+                    "owner": data.owner,
+                })
+
+            cache_data = {"shopping_cart_with_all_data": all_data_of_cart_for_cache}
+
+            await cache_shopping_cart_with_all_data_set(username, cache_data)
+
+            return all_data_of_cart
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

@@ -33,7 +33,7 @@ async def add_product_to_shop(product: ProductAdd, request: Request):
         uuid_for_product_str = str(uuid_for_product)
 
         product_db = Product(
-            name=product.title,
+            name=product.tittle,
             description=product.description,
             price=product.price,
             category=product.category,
@@ -43,7 +43,7 @@ async def add_product_to_shop(product: ProductAdd, request: Request):
 
         session.add(product_db)
         cache_data = {
-            "tittle": product.title,
+            "tittle": product.tittle,
             "description": product.description,
             "price": product.price,
             "category": product.category.value,
@@ -59,7 +59,7 @@ async def add_product_to_shop(product: ProductAdd, request: Request):
 
         await cache_product_set(uuid_for_product_str, cache_data)
         return ProductOutAdd(
-            title=product.title,
+            tittle=product.tittle,
             description=product.description,
             price=product.price,
             category=product.category,
@@ -74,7 +74,7 @@ async def get_product_by_uuid(product: ProductGetByUUID):
         cached = await cache_product_get(str(product.uuid))
         if cached is not None:
             return ProductOutGet(
-                title=cached["tittle"],
+                tittle=cached["tittle"],
                 description=cached["description"],
                 price=cached["price"],
                 category=cached["category"],
@@ -99,7 +99,7 @@ async def get_product_by_uuid(product: ProductGetByUUID):
             await cache_product_set(str(product.uuid), cache_data)
 
             return ProductOutGet(
-                title=result.name,
+                tittle=result.name,
                 description=result.description,
                 price=result.price,
                 category=result.category,

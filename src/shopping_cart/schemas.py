@@ -8,7 +8,7 @@ class ShoppingCartAdd(BaseModel):
 
 class ShoppingCartOutAdd(BaseModel):
     product_uuid: UUID
-    product_title: str
+    product_tittle: str
     product_description: str
     product_price: float
     product_category: str

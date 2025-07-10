@@ -21,7 +21,7 @@ async def add_product_endpoint(
 ):
     try:
         product_data = ProductAdd(
-            title=tittle,
+            tittle=tittle,
             description=description,
             price=price,
             category=category,

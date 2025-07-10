@@ -6,7 +6,7 @@ from src.products.enum import ProductsCategories
 
 
 class ProductBase(BaseModel):
-    title: str
+    tittle: str
     description: str
 
 class ProductAdd(ProductBase):
