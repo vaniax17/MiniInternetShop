@@ -15,6 +15,10 @@ async def cache_user_set(key: str, value: dict, expire: int = 60*5):
     redis = await get_redis()
     await redis.set(f"user: {key}", json.dumps(value), ex=expire)
 
+async def cache_exists(key: str) -> bool:
+    redis = await get_redis()
+    return await redis.exists(key)
+
 async def cache_user_get(key: str):
     redis = await get_redis()
     value = await redis.get(f"user: {key}")

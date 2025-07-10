@@ -1,12 +1,13 @@
 from fastapi import HTTPException, Response, Request
 
-from src.cache.cache_service import cache_user_set, cache_user_get
+from src.cache.cache_service import cache_user_set, cache_user_get, cache_exists
 from src.core.jwt import create_jwt_token, decode_jwt_token, decode_jwt_token_for_another_requests
 from src.core.security import hash_password, verify_password
 from src.db.database import get_session
 from src.user.models import User
 from src.user.schemas import UserCreate, UserLogin, UserOutCreate
 
+from sqlalchemy import select
 
 async def create_user(user: UserCreate, response: Response):
     try:
@@ -35,23 +36,25 @@ async def create_user(user: UserCreate, response: Response):
 
 async def login_user(user: UserLogin, response: Response):
     try:
-        async with get_session() as session:
+        if await cache_exists(user.username):
             cached = await cache_user_get(user.username)
-            if cached:
+            if cached is not None:
                 hashed_password = cached["hashed_password"]
                 if await verify_password(user.password, hashed_password):
                     create_jwt_token(response, user.username)
                     return {"message": "Login successful"}
                 raise HTTPException(status_code=401, detail="Invalid credentials")
 
-            user_db = await session.get(User, user.username)
-            if not user_db:
-                raise HTTPException(status_code=404, detail="User not found")
-            if await verify_password(user.password, user_db.hashed_password):
-                create_jwt_token(response, user.username)
-                cache_data = {"hashed_password": user_db.hashed_password}
+        async with get_session() as session:
+            stmt = await session.execute(select(User).where(User.username == user.username))
+            result = stmt.scalars().first()
+            if result and await verify_password(user.password, result.hashed_password):
+                cache_data = {"hashed_password": result.hashed_password}
                 await cache_user_set(user.username, cache_data)
+                create_jwt_token(response, user.username)
                 return {"message": "Login successful"}
             raise HTTPException(status_code=401, detail="Invalid credentials")
+
+
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
