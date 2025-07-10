@@ -146,7 +146,7 @@ async def get_products_all_data_by_seller_name(seller: ProductsGetAllDataBySelle
 
         cache_data = {
             "products_data_all_by_seller": [
-                {**product.dict(), "uuid": str(product.uuid), "category": product.category.value}
+                {**product.model_dump(), "uuid": str(product.uuid), "category": product.category.value}
                 for product in all_products_with_all_data
             ]
         }
@@ -196,7 +196,7 @@ async def get_all_products_data():
 
         cache_data = {
             "all_products_data": [
-                {**product.dict(), "uuid": str(product.uuid), "category": product.category.value}
+                {**product.model_dump(), "uuid": str(product.uuid), "category": product.category.value}
                 for product in all_products_data
             ]
         }
