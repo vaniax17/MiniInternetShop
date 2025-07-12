@@ -85,6 +85,9 @@ async def get_products_from_order(uuid: UUID, request: Request):
                 select(Order).where(Order.uuid == uuid)
             )
             result = stmt.scalars().first()
+            if result is None:
+                raise HTTPException(status_code=404, detail="Order not found")
+
             if result.owner_username != username:
                 raise HTTPException(status_code=403, detail="You don't have permission to view this order")
             return result

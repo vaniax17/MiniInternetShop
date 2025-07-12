@@ -61,7 +61,7 @@ async def check_correct_shopping_cart(request: Request):
                 )
                 result_for_quantity = stmt_for_quantity.scalar_one_or_none()
 
-                if result.quantity < result_for_quantity.quantity and result_for_quantity.add_to_order == True:
+                if result.quantity > result_for_quantity.quantity and result_for_quantity.add_to_order == True:
                     await session.execute(
                         update(ShoppingCart).where(ShoppingCart.product == add_to_order).values(add_to_order=False)
                     )
