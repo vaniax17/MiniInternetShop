@@ -2,6 +2,7 @@ from uuid import UUID
 
 from src.core.jwt import decode_jwt_token
 from src.db.database import get_session
+from src.orders.enum import OrderStatus
 from src.orders.models import Order
 
 from fastapi import Request, HTTPException
@@ -64,5 +65,38 @@ async def create_order(request: Request):
 
             return {"uuid": uuid_for_order}
 
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+async def get_orders_user(request: Request):
+    try:
+        username = await decode_jwt_token(request)
+        async with get_session() as session:
+            stmt = await session.execute(
+                select(Order).where(Order.owner_username == username)
+            )
+            result = stmt.scalars().all()
+
+            return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+async def change_status_of_order(uuid: UUID, status: OrderStatus, request: Request):
+    try:
+        seller = await decode_jwt_token(request)
+        async with get_session() as session:
+            stmt = await session.execute(
+                select(Order).where(Order.uuid == uuid)
+            )
+            result = stmt.scalars().first()
+
+            if result.owner_username != seller:
+                raise HTTPException(status_code=403, detail="You don't have permission to change this order status")
+
+            if result.status == OrderStatus.PENDING:
+                result.status = status
+                return {"message": "Order status changed successfully"}
+            else:
+                raise HTTPException(status_code=400, detail="Order status can't be changed")
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
