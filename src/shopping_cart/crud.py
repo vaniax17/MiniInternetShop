@@ -14,7 +14,8 @@ from fastapi import Request, HTTPException
 from sqlalchemy import select, update
 
 from src.shopping_cart.utils import get_shopping_cart_one_product_price_by_uuid, \
-    get_shopping_cart_all_price_by_username, get_all_products_uuids_from_shopping_cart_where_add_to_order_is_true
+    get_shopping_cart_all_price_by_username, get_all_products_uuids_from_shopping_cart_where_add_to_order_is_true, \
+    check_correct_shopping_cart
 
 
 async def add_to_cart(cart: ShoppingCartAdd, request: Request):
@@ -28,6 +29,14 @@ async def add_to_cart(cart: ShoppingCartAdd, request: Request):
             product_uuid_str = str(cart.product_uuid)
             product_data = await get_product_by_uuid(product_data_by_uuid)
 
+            if product_data is None or product_uuid_str is None or product_data_by_uuid is None:
+                raise Exception("Product not found")
+
+            if not product_data.quantity > cart.quantity and cart.quantity != product_data.quantity:
+                raise Exception(f"Quantity is too high maximum for this is {product_data.quantity}")
+
+            await check_correct_shopping_cart(request)
+
             stmt = await session.execute(
                 select(ShoppingCart)
                 .where(
@@ -37,7 +46,7 @@ async def add_to_cart(cart: ShoppingCartAdd, request: Request):
             )
             result = stmt.scalar_one_or_none()
 
-            if not result :
+            if not result:
                 cart_db = ShoppingCart(
                     owner_username=username,
                     product=cart.product_uuid,
@@ -49,9 +58,14 @@ async def add_to_cart(cart: ShoppingCartAdd, request: Request):
                 await clear_shopping_cart_cache_only_for_one(username)
                 return {"success": True}
 
+            if result.quantity >= product_data.quantity:
+                raise Exception("Quantity is too high")
+
             stmt_for_quantity = await session.execute(
                 select(ShoppingCart)
-                .where(ShoppingCart.product == cart.product_uuid)
+                .where(ShoppingCart.product == cart.product_uuid,
+                       ShoppingCart.owner_username == username
+                )
             )
             result_for_quantity = stmt_for_quantity.scalar_one_or_none()
 
@@ -82,7 +96,6 @@ async def add_to_cart(cart: ShoppingCartAdd, request: Request):
 
                 total_product_price = await get_shopping_cart_one_product_price_by_uuid(
                     product=GetShoppingCartOneProductPriceByUUID(uuid=cart.product_uuid),
-                    request=request
                 )
 
                 shopping_cart_data.append({
@@ -131,6 +144,8 @@ async def get_shopping_cart(request: Request):
 
             shopping_cart_data = []
 
+            await check_correct_shopping_cart(request)
+
             total_price = 0
             for product in result:
                 if product.quantity == 1:
@@ -170,6 +185,8 @@ async def get_shopping_cart_with_all_data(request: Request):
             all_data_of_cart = []
 
             all_data_of_cart_for_cache = []
+
+            await check_correct_shopping_cart(request)
 
             for product in result:
                 product_data = ProductGetByUUID(uuid=product.product)
@@ -219,6 +236,8 @@ async def remove_one_quantity_from_cart(product_uuid: RemoveProductFromCart, req
             if result is None:
                 raise HTTPException(status_code=404, detail="Shopping cart not found")
 
+            await check_correct_shopping_cart(request)
+
             for product in result:
                 if product.product == product_uuid.uuid:
                     new_quantity = product.quantity - 1
@@ -252,6 +271,8 @@ async def remove_product_from_cart(product_uuid: RemoveProductFromCart, request:
             if result is None:
                 raise Exception("Shopping cart not found")
 
+            await check_correct_shopping_cart(request)
+
             product_to_delete = ShoppingCart(product=product_uuid.uuid)
             await session.delete(product_to_delete)
             await clear_shopping_cart_cache_only_for_one(username)
@@ -274,6 +295,8 @@ async def set_status_for_add_to_order(order: SetStatusForAddToOrder, request: Re
 
             if result is None:
                 raise Exception("Shopping cart not found")
+
+            await check_correct_shopping_cart(request)
 
             await session.execute(
                 update(ShoppingCart)

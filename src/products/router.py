@@ -18,6 +18,7 @@ async def add_product_endpoint(
         price: float,
         category: ProductsCategories,
         request: Request,
+        quantity: int = 0,
 ):
     try:
         product_data = ProductAdd(
@@ -25,6 +26,7 @@ async def add_product_endpoint(
             description=description,
             price=price,
             category=category,
+            quantity=quantity,
         )
         return await add_product_to_shop(product_data, request)
     except Exception as e:

@@ -24,6 +24,9 @@ async def add_product_to_shop(product: ProductAdd, request: Request):
         if owner is None:
             raise HTTPException(status_code=401, detail="Invalid token")
 
+        if product.quantity < 1:
+            raise HTTPException(status_code=400, detail="Quantity must be greater than 0")
+
         stmt = await session.execute(select(User).where(User.username == owner))
         result = stmt.scalars().first()
 
@@ -40,6 +43,7 @@ async def add_product_to_shop(product: ProductAdd, request: Request):
             category=product.category,
             owner=result.username,
             uuid=uuid_for_product,
+            quantity=product.quantity,
         )
 
         session.add(product_db)
@@ -49,6 +53,7 @@ async def add_product_to_shop(product: ProductAdd, request: Request):
             "price": product.price,
             "category": product.category.value,
             "owner": result.username,
+            "quantity": product.quantity,
         }
 
         await session.execute(
@@ -65,6 +70,7 @@ async def add_product_to_shop(product: ProductAdd, request: Request):
             price=product.price,
             category=product.category,
             owner=result.username,
+            quantity=product.quantity,
         )
 
     except Exception as e:
@@ -81,6 +87,7 @@ async def get_product_by_uuid(product: ProductGetByUUID):
                 category=cached["category"],
                 owner=cached["owner"],
                 uuid=product.uuid,
+                quantity=cached["quantity"],
             )
 
         async with get_session() as session:
@@ -95,6 +102,7 @@ async def get_product_by_uuid(product: ProductGetByUUID):
                 "price": result.price,
                 "category": result.category.value,
                 "owner": result.owner,
+                "quantity": result.quantity,
             }
 
             await cache_product_set(str(product.uuid), cache_data)
@@ -106,6 +114,7 @@ async def get_product_by_uuid(product: ProductGetByUUID):
                 category=result.category,
                 owner=result.owner,
                 uuid=product.uuid,
+                quantity=result.quantity,
             )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

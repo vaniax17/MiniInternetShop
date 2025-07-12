@@ -6,11 +6,16 @@ from src.orders.models import Order
 
 from fastapi import Request, HTTPException
 
-from src.orders.utils import get_products_from_shopping_cart_by_username_for_add_to_order
+from src.orders.utils import get_products_from_shopping_cart_by_username_for_add_to_order, \
+    get_from_shopping_cart_quantity_by_uuid_of_product, check_correct_shopping_cart
 from src.core.utils import gen_uuid
+from src.products.models import Product
 from src.shopping_cart.models import ShoppingCart
 
-from sqlalchemy import select
+from sqlalchemy import select, update, func
+
+from src.user.models import User
+
 
 async def create_order(request: Request):
     try:
@@ -28,17 +33,34 @@ async def create_order(request: Request):
 
             order_db = Order(owner_username=username, uuid=uuid_for_order, products=products)
 
+            if not await check_correct_shopping_cart(request):
+                raise HTTPException(status_code=400, detail="Incorrect quantity of products in shopping cart")
+
             session.add(order_db)
 
             for delete_product in all_products_for_order:
+                quantity_of_product = await get_from_shopping_cart_quantity_by_uuid_of_product(
+                    request, str(delete_product)
+                )
                 stmt = await session.execute(
                     select(ShoppingCart).where(
                         ShoppingCart.owner_username == username,
-                        ShoppingCart.product == delete_product,
+                        ShoppingCart.product == str(delete_product),
                     )
                 )
+
+                await session.execute(
+                    update(Product).where(Product.uuid == delete_product)
+                    .values(quantity=Product.quantity - quantity_of_product)
+                )
+
                 result = stmt.scalars().first()
                 await session.delete(result)
+
+            await session.execute(
+                update(User).where(User.username == username)
+                .values(orders_uuids=func.array_append(User.orders_uuids, str(uuid_for_order)))
+            )
 
             return {"uuid": uuid_for_order}
 

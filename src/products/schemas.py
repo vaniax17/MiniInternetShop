@@ -12,6 +12,7 @@ class ProductBase(BaseModel):
 class ProductAdd(ProductBase):
     category: ProductsCategories
     price: float
+    quantity: int = 0
 
 class ProductOutAdd(ProductAdd):
     owner: str
