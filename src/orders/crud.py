@@ -1,5 +1,6 @@
 from uuid import UUID
 
+from src.cache.orders.cache_service import cache_order_set, cache_order_get
 from src.core.jwt import decode_jwt_token
 from src.db.database import get_session
 from src.orders.enum import OrderStatus
@@ -63,8 +64,30 @@ async def create_order(request: Request):
                 .values(orders_uuids=func.array_append(User.orders_uuids, str(uuid_for_order)))
             )
 
+            cache_data = {"products": products}
+
+            await cache_order_set(str(uuid_for_order), cache_data)
+
             return {"uuid": uuid_for_order}
 
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+async def get_products_from_order(uuid: UUID, request: Request):
+    try:
+        username = await decode_jwt_token(request)
+        cached = await cache_order_get(str(uuid))
+        if cached is not None:
+            return cached["products"]
+
+        async with get_session() as session:
+            stmt = await session.execute(
+                select(Order).where(Order.uuid == uuid)
+            )
+            result = stmt.scalars().first()
+            if result.owner_username != username:
+                raise HTTPException(status_code=403, detail="You don't have permission to view this order")
+            return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
