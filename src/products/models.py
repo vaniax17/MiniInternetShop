@@ -4,7 +4,7 @@ from sqlalchemy import ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.db.base import Base
-from src.orders.utils import gen_uuid
+from src.core.utils import gen_uuid
 from src.products.enum import ProductsCategories
 
 

@@ -5,7 +5,7 @@ from src.cache.products.cache_service import cache_product_set, cache_product_ge
     cache_price_by_uuid_set, cache_price_by_uuid_get
 from src.core.jwt import decode_jwt_token
 from src.db.database import get_session
-from src.orders.utils import gen_uuid
+from src.core.utils import gen_uuid
 from src.products.models import Product
 from src.products.schemas import ProductAdd, ProductOutAdd, ProductGetByUUID, ProductOutGet, \
     ProductsUUIDGetBySellerName, ProductsGetAllDataBySellerName, OutGetAllProductsUUIDs, OutGetAllProductsData, \
