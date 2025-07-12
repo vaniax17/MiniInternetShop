@@ -10,6 +10,7 @@ from src.products.models import Product
 from src.products.schemas import ProductAdd, ProductOutAdd, ProductGetByUUID, ProductOutGet, \
     ProductsUUIDGetBySellerName, ProductsGetAllDataBySellerName, OutGetAllProductsUUIDs, OutGetAllProductsData, \
     ProductRemove, GetPriceByUUID
+from src.shopping_cart.models import ShoppingCart
 from src.user.enum import UserRoles
 from src.user.models import User
 
@@ -225,12 +226,30 @@ async def remove_product_from_shop(product: ProductRemove, request: Request):
             if result.owner != owner:
                 raise HTTPException(status_code=403, detail="You don't have permission to remove this product")
 
+            stmt_for_shopping_cart = await session.execute(
+                select(ShoppingCart).where(ShoppingCart.product == product.uuid)
+            )
+            result_for_shopping_cart = stmt_for_shopping_cart.scalars().all()
+
+            if result_for_shopping_cart is None:
+                await session.execute(
+                    update(User)
+                    .where(User.username == owner)
+                    .values(products_uuids=func.array_remove(User.products_uuids, str(product.uuid)))
+                )
+
+                await clear_all_products_cache()
+                await clear_only_one_seller_cache(owner)
+
+                await session.delete(result)
+
+            for delete in result_for_shopping_cart:
+                await session.delete(delete)
             await session.execute(
                 update(User)
                 .where(User.username == owner)
                 .values(products_uuids=func.array_remove(User.products_uuids, str(product.uuid)))
             )
-
             await session.delete(result)
 
             await clear_all_products_cache()

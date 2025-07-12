@@ -15,3 +15,4 @@ class ShoppingCart(Base):
     owner_username: Mapped[str] = mapped_column(ForeignKey("users.username"), nullable=False)
     product: Mapped[UUID] = mapped_column(ForeignKey("products.uuid"), nullable=False)
     quantity: Mapped[int] = mapped_column(nullable=False)
+    add_to_order: Mapped[bool] = mapped_column(default=True)

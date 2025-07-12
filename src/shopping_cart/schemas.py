@@ -15,6 +15,20 @@ class ShoppingCartOutAdd(BaseModel):
     product_owner: str
     quantity: int
     total_price: float
+    add_to_order: bool
 
 class RemoveProductFromCart(BaseModel):
     uuid: UUID
+
+class SetStatusForAddToOrder(BaseModel):
+    product_uuid: UUID
+    add_to_order: bool
+
+class GetShoppingCartAllPriceByUsernameOut(BaseModel):
+    all_products_price: float
+
+class GetShoppingCartOneProductPriceByUUID(BaseModel):
+    uuid: UUID
+
+class GetShoppingCartOneProductPriceByUUIDOut(BaseModel):
+    product_price: float
